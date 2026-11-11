@@ -252,6 +252,57 @@ class ProcesoSeleccion(models.Model):
         )
 
     @transaction.atomic
+    def reabrir_rechazo(self, usuario, motivo, revision):
+        """Corrige un rechazo sin borrar identidad, decisiones ni tiempos originales."""
+        if not usuario.is_authenticated or not usuario.is_active or getattr(
+            getattr(usuario, "perfil", None), "rol", None
+        ) != Perfil.Rol.GERENTE:
+            raise ValidationError("Solo Gerencia puede reabrir un proceso rechazado.")
+        proceso = ProcesoSeleccion.objects.select_for_update().get(pk=self.pk)
+        if not proceso.activo or proceso.estado != self.Estado.RECHAZADO:
+            raise ValidationError("Solo puede reabrir un candidato activo que esté rechazado. Actualice la página.")
+        if revision != proceso.actualizado_en.isoformat():
+            raise ValidationError("El proceso cambió desde que abrió la confirmación. Actualice la página antes de continuar.")
+        motivo = (motivo or "").strip()
+        if not 5 <= len(motivo) <= 2000:
+            raise ValidationError("Escriba un motivo de corrección entre 5 y 2000 caracteres.")
+        if ProcesoSeleccion.objects.filter(
+            cedula=proceso.cedula, cedula_proceso_abierto=proceso.cedula,
+        ).exclude(pk=proceso.pk).exists():
+            raise ValidationError("No se puede reabrir: esta cédula ya tiene otro proceso abierto.")
+
+        ahora = timezone.now()
+        etapas = list(self.Etapa.values)
+        desde_actual = etapas[etapas.index(proceso.etapa_actual):]
+        proceso.decisiones.filter(vigente=True, etapa__in=desde_actual).update(
+            vigente=False, etapa_vigente=None, anulada_en=ahora, anulada_por_gerencia=usuario,
+        )
+        # Los ciclos corregidos se conservan, pero no cuentan como resultados válidos.
+        proceso.seguimientos.filter(
+            etapa=proceso.etapa_actual, resultado=SeguimientoEtapa.Resultado.RECHAZADO,
+            fin__isnull=False,
+        ).update(resultado=SeguimientoEtapa.Resultado.AJUSTADO)
+        proceso.seguimientos.filter(fin__isnull=True).update(
+            fin=ahora, proceso_en_curso=None, resultado=SeguimientoEtapa.Resultado.AJUSTADO,
+            cerrado_por=usuario,
+        )
+        proceso.estado = (
+            self.Estado.LISTO_CONTRATACION
+            if proceso.etapa_actual == self.Etapa.CONTRATACION else self.Estado.EN_CURSO
+        )
+        proceso.save(update_fields=["estado", "actualizado_en"])
+        proceso.abrir_seguimiento(inicio=ahora)
+        CambioGerencia.objects.create(
+            proceso=proceso, candidato_nombre=proceso.nombre_completo, cedula=proceso.cedula,
+            tipo=CambioGerencia.Tipo.ACTUALIZACION,
+            descripcion=f"Reapertura y anulación de rechazo por Gerencia. Motivo: {motivo}",
+            etapa_anterior=proceso.etapa_actual, etapa_nueva=proceso.etapa_actual,
+            estado_anterior=self.Estado.RECHAZADO, estado_nuevo=proceso.estado,
+            realizado_por=usuario,
+        )
+        self.refresh_from_db()
+
+    @transaction.atomic
     def registrar_decision(self, usuario, resultado, observacion, verificaciones=None):
         proceso = ProcesoSeleccion.objects.select_for_update().get(pk=self.pk)
         if not proceso.puede_decidir(usuario):
@@ -464,6 +515,8 @@ class SeguimientoEtapa(models.Model):
 
     @property
     def estado_plazo(self):
+        if self.resultado == self.Resultado.AJUSTADO:
+            return "Corregido por Gerencia"
         if self.fin:
             return "Fuera de tiempo" if self.esta_vencido else "A tiempo"
         if self.dias_restantes < 0:
@@ -474,6 +527,8 @@ class SeguimientoEtapa(models.Model):
 
     @property
     def clase_plazo(self):
+        if self.resultado == self.Resultado.AJUSTADO:
+            return "secondary"
         if self.esta_vencido:
             return "danger"
         if not self.fin and self.dias_restantes <= 1:

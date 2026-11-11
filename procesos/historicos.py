@@ -51,11 +51,16 @@ def calcular_historico(procesos, datos):
     # pues una edición posterior de un teléfono no es la fecha de contratación.
     cambios = CambioGerencia.objects.filter(
         proceso_id__in=ids, tipo=CambioGerencia.Tipo.ACTUALIZACION,
-        estado_nuevo__in=[ProcesoSeleccion.Estado.CONTRATADO, ProcesoSeleccion.Estado.RECHAZADO],
     ).exclude(estado_anterior=F("estado_nuevo")).order_by("fecha", "pk")
     manuales = {}
     for cambio in cambios.values_list("proceso_id", "fecha", "estado_nuevo"):
         proceso_id, fecha, estado = cambio
+        if estado not in (ProcesoSeleccion.Estado.CONTRATADO, ProcesoSeleccion.Estado.RECHAZADO):
+            # Una reapertura invalida los cierres manuales anteriores, igual que
+            # vigente=False invalida las decisiones. El cambio sigue auditado.
+            manuales.pop((proceso_id, "rechazados"), None)
+            manuales.pop((proceso_id, "contratados"), None)
+            continue
         serie = "contratados" if estado == ProcesoSeleccion.Estado.CONTRATADO else "rechazados"
         manuales[(proceso_id, serie)] = _fecha_local(fecha)
     for clave, fecha in manuales.items():

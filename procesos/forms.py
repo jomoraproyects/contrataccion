@@ -126,6 +126,20 @@ class EliminarProcesoForm(forms.Form):
     )
 
 
+class ReabrirProcesoForm(AccionProcesoForm):
+    revision = forms.CharField(widget=forms.HiddenInput)
+    confirmar = forms.BooleanField(
+        label="Confirmo que el rechazo fue un error y autorizo repetir la revisión en esta misma etapa",
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+
+    def clean_motivo(self):
+        motivo = self.cleaned_data["motivo"].strip()
+        if len(motivo) < 5:
+            raise forms.ValidationError("Explique el motivo de la corrección (mínimo 5 caracteres).")
+        return motivo
+
+
 class DecisionForm(forms.Form):
     resultado = forms.ChoiceField(
         choices=Decision.Resultado.choices,

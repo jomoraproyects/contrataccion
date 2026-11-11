@@ -19,6 +19,7 @@ urlpatterns = [
     path("candidato/<int:pk>/", views.detalle_proceso, name="detalle"),
     path("candidato/<int:pk>/editar/", views.editar_proceso_gerencia, name="proceso_editar"),
     path("candidato/<int:pk>/actividad/", views.cambiar_actividad_proceso, name="proceso_actividad"),
+    path("candidato/<int:pk>/reabrir/", views.reabrir_proceso_gerencia, name="proceso_reabrir"),
     path("candidato/<int:pk>/eliminar/", views.eliminar_proceso_gerencia, name="proceso_eliminar"),
     path("usuarios/", views.lista_usuarios, name="usuarios"),
     path("usuarios/nuevo/", views.crear_usuario, name="usuario_crear"),

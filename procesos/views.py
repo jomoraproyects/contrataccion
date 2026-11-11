@@ -28,6 +28,7 @@ from .forms import (
     IndicadoresFiltroForm,
     NuevoProcesoForm,
     ProcesoForm,
+    ReabrirProcesoForm,
     TrazabilidadFiltroForm,
     UsuarioOperativoForm,
 )
@@ -427,7 +428,10 @@ def trazabilidad(request):
         proceso.traza_abierto = next((item for item in seguimientos if item.fin is None), None)
         proceso.traza_total_horas = round(sum(item.duracion_horas for item in seguimientos), 1)
         proceso.traza_mas_lenta = max(seguimientos, key=lambda item: item.duracion_horas, default=None)
-        proceso.traza_fuera_tiempo = sum(item.esta_vencido for item in seguimientos)
+        proceso.traza_fuera_tiempo = sum(
+            item.esta_vencido for item in seguimientos
+            if item.resultado != SeguimientoEtapa.Resultado.AJUSTADO
+        )
         if proceso.traza_abierto:
             proceso.traza_estado_plazo = proceso.traza_abierto.estado_plazo
             proceso.traza_clase_plazo = proceso.traza_abierto.clase_plazo
@@ -724,6 +728,42 @@ def editar_proceso_gerencia(request, pk):
         messages.success(request, "El candidato fue actualizado y el cambio quedó registrado en el historial.")
         return redirect("procesos:detalle", pk=proceso.pk)
     return render(request, "procesos/proceso_editar.html", {"form": form, "proceso": proceso})
+
+
+@login_required
+def reabrir_proceso_gerencia(request, pk):
+    _exigir_gerente(request)
+    proceso = get_object_or_404(ProcesoSeleccion, pk=pk)
+    if not proceso.activo or proceso.estado != ProcesoSeleccion.Estado.RECHAZADO:
+        messages.error(request, "Solo puede reabrir un candidato activo que esté rechazado.")
+        return redirect("procesos:detalle", pk=proceso.pk)
+    form = ReabrirProcesoForm(
+        request.POST if request.method == "POST" else None,
+        initial={"revision": proceso.actualizado_en.isoformat()},
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            proceso.reabrir_rechazo(request.user, form.cleaned_data["motivo"], form.cleaned_data["revision"])
+        except ValidationError as exc:
+            form.add_error(None, exc)
+        except IntegrityError:
+            form.add_error(None, "No se pudo reabrir: el proceso o la cédula cambió. Actualice la página.")
+        else:
+            messages.success(
+                request, f"Rechazo anulado. El proceso vuelve a {proceso.get_etapa_actual_display()} "
+                "para una nueva revisión, sin registrar otra hoja de vida.",
+            )
+            return redirect("procesos:detalle", pk=proceso.pk)
+    return render(request, "procesos/proceso_confirmar.html", {
+        "form": form, "proceso": proceso, "accion": "reabrir",
+        "titulo": "Reabrir proceso rechazado", "texto_boton": "Anular rechazo y reabrir",
+        "descripcion": (
+            "El candidato volverá a la misma etapa para que el área repita su revisión, "
+            "con un nuevo plazo hábil desde la reapertura. Las aprobaciones anteriores se conservan. "
+            "El rechazo dejará de ser vigente y no contará como resultado en los reportes. "
+            "La decisión original y esta corrección se conservarán en el historial; no se crea otra hoja de vida."
+        ),
+    })
 
 
 @login_required
