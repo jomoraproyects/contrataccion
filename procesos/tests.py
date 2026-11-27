@@ -68,7 +68,7 @@ class FlujoProcesoTests(TestCase):
             self._registrar_decision(self.proceso, self.usuarios[rol], Decision.Resultado.APROBADO, "Cumple los requisitos")
             self.assertEqual(self.proceso.etapa_actual, etapa_esperada)
         self.assertEqual(self.proceso.estado, ProcesoSeleccion.Estado.LISTO_CONTRATACION)
-        self._registrar_decision(self.proceso, self.usuarios[Perfil.Rol.CONTRATACION], Decision.Resultado.APROBADO, "Contrato firmado")
+        self._registrar_decision(self.proceso, self.usuarios[Perfil.Rol.RRHH], Decision.Resultado.APROBADO, "Contrato firmado")
         self.assertEqual(self.proceso.estado, ProcesoSeleccion.Estado.CONTRATADO)
         self.assertEqual(self.proceso.decisiones.count(), 4)
         seguimientos = list(self.proceso.seguimientos.order_by("inicio"))
@@ -289,15 +289,16 @@ class FlujoProcesoTests(TestCase):
         self.assertEqual(proceso.etapa_actual, ProcesoSeleccion.Etapa.RRHH)
         self.assertEqual(proceso.seguimientos.count(), 1)
 
-        for rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD, Perfil.Rol.CONTRATACION):
+        for rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD, Perfil.Rol.RRHH):
+            proceso.refresh_from_db()
             self.client.force_login(vinculacion)
             self.assertEqual(self.client.post(detalle, self._datos_decision(
-                rol, Decision.Resultado.APROBADO, "Intento de saltar permisos",
+                proceso.etapa_actual, Decision.Resultado.APROBADO, "Intento de saltar permisos",
             )).status_code, 403)
             self.client.force_login(self.usuarios[rol])
             self.assertEqual(self.client.get(detalle).status_code, 200)
             respuesta = self.client.post(detalle, self._datos_decision(
-                rol, Decision.Resultado.APROBADO, f"Validación completada por {rol}",
+                proceso.etapa_actual, Decision.Resultado.APROBADO, f"Validación completada por {rol}",
             ))
             self.assertEqual(respuesta.status_code, 302)
 
@@ -309,10 +310,10 @@ class FlujoProcesoTests(TestCase):
         self.assertContains(self.client.get(reverse("procesos:contratacion")), "Elena Nueva")
 
     def test_contratacion_solo_recibe_el_proceso_tras_aprobar_seguridad(self):
-        self.client.force_login(self.usuarios[Perfil.Rol.CONTRATACION])
+        self.client.force_login(self.usuarios[Perfil.Rol.RRHH])
         detalle = reverse("procesos:detalle", args=[self.proceso.pk])
-        self.assertEqual(self.client.get(detalle).status_code, 404)
-        self.assertNotContains(self.client.get(reverse("procesos:lista")), "Ana Pérez")
+        self.assertEqual(self.client.get(detalle).status_code, 200)
+        self.assertContains(self.client.get(reverse("procesos:lista")), "Ana Pérez")
         for rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD):
             self._registrar_decision(self.proceso, self.usuarios[rol], Decision.Resultado.APROBADO, "Validación correcta")
         respuesta = self.client.get(reverse("procesos:lista"))
@@ -321,7 +322,7 @@ class FlujoProcesoTests(TestCase):
         self.assertNotContains(respuesta, "+ Añadir nuevo proceso")
         self.assertEqual(self.client.get(detalle).status_code, 200)
         self._registrar_decision(
-            self.proceso, self.usuarios[Perfil.Rol.CONTRATACION], Decision.Resultado.RECHAZADO, "No acepta condiciones del contrato",
+            self.proceso, self.usuarios[Perfil.Rol.RRHH], Decision.Resultado.RECHAZADO, "No acepta condiciones del contrato",
         )
         self.assertContains(self.client.get(reverse("procesos:rechazados")), "No acepta condiciones del contrato")
 
@@ -562,7 +563,7 @@ class FlujoProcesoTests(TestCase):
         self.usuarios[Perfil.Rol.CONTRATACION].perfil.rol = Perfil.Rol.SIN_ASIGNAR
         self.usuarios[Perfil.Rol.CONTRATACION].perfil.save(update_fields=["rol"])
         self.client.force_login(self.usuarios[Perfil.Rol.GERENTE])
-        self.assertContains(self.client.get(reverse("procesos:usuarios")), "Falta asignar la última etapa")
+        self.assertContains(self.client.get(reverse("procesos:usuarios")), "Talento Humano (contratación)")
         respuesta = self.client.post(reverse("procesos:usuario_crear"), {
             "username": "contratacion.final", "first_name": "Responsable", "last_name": "Final",
             "rol": Perfil.Rol.CONTRATACION,
@@ -837,7 +838,7 @@ class FlujoProcesoTests(TestCase):
         self.assertEqual(self.proceso.cambios_gerencia.count(), 2)
 
     def test_contratacion_muestra_tiempo_total_y_cumplimiento(self):
-        for rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD, Perfil.Rol.CONTRATACION):
+        for rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD, Perfil.Rol.RRHH):
             self._registrar_decision(
                 self.proceso, self.usuarios[rol], Decision.Resultado.APROBADO, "Etapa completada dentro del plazo"
             )
@@ -860,7 +861,7 @@ class FlujoProcesoTests(TestCase):
         self.assertContains(response, "En curso")
 
     def test_comando_reconstruye_tiempos_de_procesos_antiguos(self):
-        for rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD, Perfil.Rol.CONTRATACION):
+        for rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD, Perfil.Rol.RRHH):
             self._registrar_decision(
                 self.proceso, self.usuarios[rol], Decision.Resultado.APROBADO, "Decisión histórica"
             )
@@ -995,7 +996,7 @@ class FlujoProcesoTests(TestCase):
     def test_nuevo_candidato_con_proceso_contratado_tambien_se_bloquea(self):
         for rol in (
             Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA,
-            Perfil.Rol.SEGURIDAD, Perfil.Rol.CONTRATACION,
+            Perfil.Rol.SEGURIDAD, Perfil.Rol.RRHH,
         ):
             self._registrar_decision(self.proceso, self.usuarios[rol], Decision.Resultado.APROBADO, "Apto")
         self.client.force_login(self.usuarios[Perfil.Rol.VINCULACION])
@@ -1213,12 +1214,10 @@ class FlujoProcesoTests(TestCase):
                 reverse("procesos:rechazados"), reverse("procesos:crear"),
                 reverse("procesos:detalle", args=[self.proceso.pk]),
             ]),
-            (Perfil.Rol.CONTRATACION, [
-                reverse("procesos:lista"), reverse("procesos:contratacion"),
-                reverse("procesos:rechazados"),
-            ]),
+            (Perfil.Rol.CONTRATACION, [reverse("procesos:lista"), reverse("procesos:rechazados")]),
             (Perfil.Rol.RRHH, [
-                reverse("procesos:lista"), reverse("procesos:detalle", args=[self.proceso.pk]),
+                reverse("procesos:lista"), reverse("procesos:contratacion"),
+                reverse("procesos:detalle", args=[self.proceso.pk]),
             ]),
             (Perfil.Rol.PSICOLOGIA, [reverse("procesos:lista")]),
             (Perfil.Rol.SEGURIDAD, [reverse("procesos:lista")]),
@@ -1294,7 +1293,7 @@ class FlujoProcesoTests(TestCase):
         )
         for rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD):
             self._registrar_decision(self.proceso, self.usuarios[rol], Decision.Resultado.APROBADO, "Apto para continuar")
-        for rol, total in ((Perfil.Rol.GERENTE, 2), (Perfil.Rol.VINCULACION, 1), (Perfil.Rol.CONTRATACION, 1)):
+        for rol, total in ((Perfil.Rol.GERENTE, 2), (Perfil.Rol.VINCULACION, 1), (Perfil.Rol.CONTRATACION, 0)):
             self.client.force_login(self.usuarios[rol])
             with self.subTest(rol=rol):
                 respuesta = self.client.get(reverse("procesos:indicadores"))

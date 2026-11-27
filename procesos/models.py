@@ -41,10 +41,10 @@ class Perfil(models.Model):
     def funcion_rol(self):
         return {
             self.Rol.VINCULACION: "Registra candidatos y envía el proceso a Talento Humano.",
-            self.Rol.RRHH: "Valida requisitos y antecedentes.",
+            self.Rol.RRHH: "Valida antecedentes y, tras SST, gestiona documentos y firma del contrato.",
             self.Rol.PSICOLOGIA: "Realiza la entrevista y evaluación psicológica.",
             self.Rol.SEGURIDAD: "Revisa los exámenes de Seguridad y Salud en el Trabajo.",
-            self.Rol.CONTRATACION: "Recibe a los candidatos aprobados y completa la contratación.",
+            self.Rol.CONTRATACION: "Cuenta anterior de Contratación; la etapa final ahora corresponde a Talento Humano.",
             self.Rol.GERENTE: "Supervisa los procesos, los tiempos y los accesos del equipo.",
         }.get(self.rol, "Sin función operativa asignada.")
 
@@ -232,7 +232,8 @@ class ProcesoSeleccion(models.Model):
         if not usuario.is_authenticated or self.esta_finalizado or not self.activo:
             return False
         rol = getattr(getattr(usuario, "perfil", None), "rol", None)
-        return rol == self.etapa_actual
+        responsable = Perfil.Rol.RRHH if self.etapa_actual == self.Etapa.CONTRATACION else self.etapa_actual
+        return rol == responsable
 
     def abrir_seguimiento(self, etapa=None, inicio=None):
         if self.esta_finalizado or not self.activo:

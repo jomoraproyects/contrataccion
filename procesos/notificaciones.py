@@ -19,10 +19,11 @@ def seguimientos_notificables(usuario):
     ).select_related("proceso")
     if rol == Perfil.Rol.GERENTE:
         return queryset.order_by("fecha_limite")
-    if rol in ProcesoSeleccion.Etapa.values:
+    if rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD):
+        etapas = [rol, ProcesoSeleccion.Etapa.CONTRATACION] if rol == Perfil.Rol.RRHH else [rol]
         return queryset.filter(
-            proceso__etapa_actual=rol,
-            etapa=rol,
+            proceso__etapa_actual__in=etapas,
+            etapa__in=etapas,
         ).order_by("fecha_limite")
     return queryset.none()
 

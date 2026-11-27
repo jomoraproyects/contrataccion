@@ -30,7 +30,7 @@ class AvanceVisualTests(TestCase):
                 respuesta = self.client.get(reverse("procesos:detalle", args=[proceso.pk]))
                 self.assertEqual(respuesta.status_code, 200)
                 html = respuesta.content.decode().split('<div class="process-flow">', 1)[1].split('</section>', 1)[0]
-                etiquetas = ["Vinculación", "Talento Humano", "Psicología", "Seguridad y Salud en el Trabajo", "Contratación"]
+                etiquetas = ["Vinculación", "Talento Humano", "Psicología", "Seguridad y Salud en el Trabajo", "Talento Humano · contratación"]
                 posiciones = [html.index(f'flow-label">{etiqueta}<') for etiqueta in etiquetas]
                 self.assertEqual(posiciones, sorted(posiciones))
                 self.assertEqual(html.count('class="flow-step '), 5)

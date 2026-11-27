@@ -356,7 +356,7 @@ class UsuarioOperativoForm(UserCreationForm):
     rol = forms.ChoiceField(
         label="Rol",
         choices=ROLES_OPERATIVOS,
-        help_text="Vinculación registra candidatos. Contratación atiende únicamente la última etapa.",
+        help_text="Vinculación registra candidatos; Talento Humano atiende la validación inicial y la contratación final.",
     )
 
     class Meta(UserCreationForm.Meta):
@@ -399,7 +399,7 @@ class CambiarPasswordUsuarioForm(SetPasswordForm):
 class EditarUsuarioOperativoForm(forms.ModelForm):
     rol = forms.ChoiceField(
         label="Rol", choices=ROLES_OPERATIVOS,
-        help_text="Vinculación registra candidatos. Contratación atiende únicamente la última etapa.",
+        help_text="Vinculación registra candidatos; Talento Humano atiende la validación inicial y la contratación final.",
     )
     is_active = forms.BooleanField(
         label="Permitir que este usuario ingrese",

@@ -88,11 +88,13 @@ def _procesos_visibles(usuario, queryset=None):
     if rol == Perfil.Rol.VINCULACION:
         return queryset.filter(activo=True, creado_por=usuario)
     if rol == Perfil.Rol.CONTRATACION:
-        return queryset.filter(activo=True, etapa_actual=ProcesoSeleccion.Etapa.CONTRATACION)
+        return queryset.none()
     if rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD):
         return queryset.filter(activo=True).filter(
             Q(etapa_actual=rol, estado__in=[ProcesoSeleccion.Estado.EN_CURSO, ProcesoSeleccion.Estado.LISTO_CONTRATACION])
+            | (Q(etapa_actual=ProcesoSeleccion.Etapa.CONTRATACION, estado=ProcesoSeleccion.Estado.LISTO_CONTRATACION) if rol == Perfil.Rol.RRHH else Q(pk__in=[]))
             | Q(decisiones__etapa=rol, estado__in=[ProcesoSeleccion.Estado.RECHAZADO, ProcesoSeleccion.Estado.CONTRATADO])
+            | (Q(decisiones__etapa=ProcesoSeleccion.Etapa.CONTRATACION, estado__in=[ProcesoSeleccion.Estado.RECHAZADO, ProcesoSeleccion.Estado.CONTRATADO]) if rol == Perfil.Rol.RRHH else Q(pk__in=[]))
         ).distinct()
     return queryset.none()
 
@@ -361,13 +363,14 @@ def lista_procesos(request):
         rechazados=Count("id", filter=Q(estado=ProcesoSeleccion.Estado.RECHAZADO)),
     )
     rol = _rol(request.user)
-    if rol in ProcesoSeleccion.Etapa.values:
+    if rol in (Perfil.Rol.RRHH, Perfil.Rol.PSICOLOGIA, Perfil.Rol.SEGURIDAD):
         contexto["mostrar_asignaciones"] = True
+        etapas_asignadas = [rol, ProcesoSeleccion.Etapa.CONTRATACION] if rol == Perfil.Rol.RRHH else [rol]
         asignaciones = SeguimientoEtapa.objects.filter(
             proceso__activo=True,
-            proceso__etapa_actual=rol,
+            proceso__etapa_actual__in=etapas_asignadas,
             proceso__estado__in=[ProcesoSeleccion.Estado.EN_CURSO, ProcesoSeleccion.Estado.LISTO_CONTRATACION],
-            etapa=rol,
+            etapa__in=etapas_asignadas,
             fin__isnull=True,
         ).select_related("proceso").order_by("fecha_limite", "pk")
         contexto["asignaciones"] = Paginator(asignaciones, 5).get_page(request.GET.get("asignaciones_page"))
@@ -595,7 +598,7 @@ def marcar_notificaciones_leidas(request):
 
 @login_required
 def lista_contratacion(request):
-    _exigir_roles(request, Perfil.Rol.GERENTE, Perfil.Rol.VINCULACION, Perfil.Rol.CONTRATACION)
+    _exigir_roles(request, Perfil.Rol.GERENTE, Perfil.Rol.VINCULACION, Perfil.Rol.RRHH)
     qs = _procesos_visibles(request.user, ProcesoSeleccion.objects.filter(activo=True)).filter(
         Q(estado=ProcesoSeleccion.Estado.LISTO_CONTRATACION) | Q(estado=ProcesoSeleccion.Estado.CONTRATADO)
     ).prefetch_related("seguimientos")
@@ -606,7 +609,7 @@ def lista_contratacion(request):
 
 @login_required
 def lista_rechazados(request):
-    _exigir_roles(request, Perfil.Rol.GERENTE, Perfil.Rol.VINCULACION, Perfil.Rol.CONTRATACION)
+    _exigir_roles(request, Perfil.Rol.GERENTE, Perfil.Rol.VINCULACION, Perfil.Rol.RRHH, Perfil.Rol.CONTRATACION)
     qs = _procesos_visibles(request.user, ProcesoSeleccion.objects.filter(
         activo=True, estado=ProcesoSeleccion.Estado.RECHAZADO
     )).prefetch_related("decisiones", "cambios_gerencia")
@@ -690,7 +693,7 @@ def detalle_proceso(request, pk):
             estado_visual = "done" if indice < indice_actual else "current" if indice == indice_actual else ""
         etapas.append({
             "valor": valor,
-            "etiqueta": etiqueta,
+            "etiqueta": "Talento Humano · contratación" if valor == ProcesoSeleccion.Etapa.CONTRATACION else etiqueta,
             "decision": decisiones.get(valor),
             "estado_visual": estado_visual,
             "ajustada": bool(ultimo_ajuste and ultimo_ajuste.etapa_nueva == valor and (

@@ -19,6 +19,10 @@ REQUISITOS_ETAPA = {
         {"codigo": "entrevista", "nombre": "Entrevista"},
         {"codigo": "prueba_psicotecnica", "nombre": "Prueba psicotécnica"},
     ),
+    "CONTRATACION": (
+        {"codigo": "documentos_contratacion", "nombre": "Documentos para la contratación"},
+        {"codigo": "firma_contrato", "nombre": "Firma del contrato"},
+    ),
     "SEGURIDAD": (
         {"codigo": "panel_x5", "nombre": "Examen Panel X5"},
         {"codigo": "radiografia_columna", "nombre": "Radiografía de columna"},

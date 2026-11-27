@@ -44,7 +44,7 @@ class ReabrirRechazoTests(TestCase):
         if resultado == "RECHAZADO" and respuestas:
             respuestas[next(iter(respuestas))] = "NO_CUMPLE"
         return self.proceso.registrar_decision(
-            self.usuarios[self.proceso.etapa_actual], resultado, "Observación original", respuestas,
+            self.usuarios[Perfil.Rol.RRHH if self.proceso.etapa_actual == ProcesoSeleccion.Etapa.CONTRATACION else self.proceso.etapa_actual], resultado, "Observación original", respuestas,
         )
 
     def datos(self, **cambios):
@@ -88,8 +88,9 @@ class ReabrirRechazoTests(TestCase):
                 self.assertIn("equivocación", cambio.descripcion)
                 self.assertEqual(Candidato.objects.count(), 1)
                 self.assertEqual(ProcesoSeleccion.objects.count(), 1)
-                self.assertTrue(self.proceso.puede_decidir(self.usuarios[etapa]))
-                self.assertTrue(any(n["id"] == nuevo.pk for n in construir_notificaciones(self.usuarios[etapa])))
+                responsable = Perfil.Rol.RRHH if etapa == ProcesoSeleccion.Etapa.CONTRATACION else etapa
+                self.assertTrue(self.proceso.puede_decidir(self.usuarios[responsable]))
+                self.assertTrue(any(n["id"] == nuevo.pk for n in construir_notificaciones(self.usuarios[responsable])))
                 self.decidir("APROBADO")
         self.assertEqual(self.proceso.estado, "CONTRATADO")
 

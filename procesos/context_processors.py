@@ -7,13 +7,14 @@ def user_role(request):
     procesos_por_vencer_gerencia = 0
     notificaciones = []
     notificaciones_sin_leer = 0
-    if rol in ("RRHH", "PSICOLOGIA", "SEGURIDAD", "CONTRATACION"):
+    if rol in ("RRHH", "PSICOLOGIA", "SEGURIDAD"):
         from .models import ProcesoSeleccion, SeguimientoEtapa
+        etapas = [rol, ProcesoSeleccion.Etapa.CONTRATACION] if rol == "RRHH" else [rol]
         asignaciones = SeguimientoEtapa.objects.filter(
             proceso__activo=True,
-            proceso__etapa_actual=rol,
+            proceso__etapa_actual__in=etapas,
             proceso__estado__in=[ProcesoSeleccion.Estado.EN_CURSO, ProcesoSeleccion.Estado.LISTO_CONTRATACION],
-            etapa=rol,
+            etapa__in=etapas,
             fin__isnull=True,
         ).select_related("proceso").order_by("fecha_limite")
         asignaciones_pendientes = asignaciones.count()

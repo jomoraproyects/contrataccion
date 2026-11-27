@@ -41,7 +41,7 @@ class ChecklistEtapasTests(TestCase):
 
     def decidir(self, proceso, resultado=Decision.Resultado.APROBADO, verificaciones=None):
         return proceso.registrar_decision(
-            self.usuarios[proceso.etapa_actual], resultado, "Revisión realizada por el área",
+            self.usuarios[Perfil.Rol.RRHH if proceso.etapa_actual == ProcesoSeleccion.Etapa.CONTRATACION else proceso.etapa_actual], resultado, "Revisión realizada por el área",
             verificaciones=verificaciones,
         )
 
@@ -59,8 +59,8 @@ class ChecklistEtapasTests(TestCase):
             self.assertEqual(decision.verificaciones["version"], 1)
             self.assertEqual(len(decision.requisitos_verificados), cantidad)
             self.assertTrue(all(item["cumple"] for item in decision.requisitos_verificados))
-        final = self.decidir(proceso)
-        self.assertEqual(final.verificaciones, {})
+        final = self.decidir(proceso, verificaciones=self.respuestas(proceso.etapa_actual))
+        self.assertEqual(len(final.requisitos_verificados), 2)
         self.assertEqual(proceso.estado, ProcesoSeleccion.Estado.CONTRATADO)
         self.assertEqual(proceso.decisiones.count(), 4)
 

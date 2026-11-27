@@ -34,7 +34,7 @@ class ExportacionFiltrosTests(TestCase):
             if rechazar:
                 requisitos[next(iter(requisitos))] = "NO_CUMPLE"
             proceso.registrar_decision(
-                cls.usuarios[proceso.etapa_actual], "RECHAZADO" if rechazar else "APROBADO",
+                cls.usuarios[Perfil.Rol.RRHH if proceso.etapa_actual == ProcesoSeleccion.Etapa.CONTRATACION else proceso.etapa_actual], "RECHAZADO" if rechazar else "APROBADO",
                 "Motivo exclusivo del candidato rechazado" if rechazar else "Cumple los requisitos de la etapa",
                 verificaciones=requisitos,
             )
